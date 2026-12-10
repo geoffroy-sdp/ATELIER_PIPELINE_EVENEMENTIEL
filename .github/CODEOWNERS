@@ -14,8 +14,8 @@
 /stack.yml               @LOGIN_INFRA
 
 # Rôle 4 — CI & Ops
-/.github/workflows/      @LOGIN_OPS
-/observability/          @LOGIN_OPS
+/.github/workflows/      @geoffroy-sdp_OPS
+/observability/          @geoffroy-sdp_OPS
 
 # Fichiers communs : toute l'équipe
 /docs/                   @LOGIN_API @LOGIN_WORKER @LOGIN_INFRA @LOGIN_OPS
