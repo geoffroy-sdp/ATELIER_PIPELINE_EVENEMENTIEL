@@ -1,15 +1,15 @@
 # 👥 Équipe
 
-**Nom de l'équipe** : <nom de l'équipe>
+**Nom de l'équipe** : les_4_MOUSQUETONS
 
-**Dépôt** : https://github.com/<owner>/<repo>
+**Dépôt** : https://github.com/geoffroy-sdp/ATELIER_PIPELINE_EVENEMENTIEL
 
 | Login GitHub | Rôle(s) | Prénom Nom |
 |---|---|---|
 | @G0ldenPM | API | Maille Pierre |
 | @LOGIN_WORKER | Worker | <nom prénom> |
-| @LOGIN_INFRA | Plateforme | <nom prénom> |
-| @LOGIN_OPS | CI & Ops | <nom prénom> |
+| @0AXE0_INFRA | Plateforme | BANANE FILALI Ahmed Amine |
+| @geoffroy-sdp | CI & Ops | geoffroy Simon de Parcevaux|
 
 <!--
 Règles :
