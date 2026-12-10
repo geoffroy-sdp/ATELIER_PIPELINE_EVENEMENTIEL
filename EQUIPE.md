@@ -6,7 +6,7 @@
 
 | Login GitHub | Rôle(s) | Prénom Nom |
 |---|---|---|
-| @LOGIN_API | API | <nom prénom> |
+| @G0ldenPM | API | Maille Pierre |
 | @kraken-obscure | Worker | Tourville Alexis |
 | @0AXE0 | Plateforme | BANANE FILALI Ahmed Amine |
 | @geoffroy-sdp | CI & Ops | geoffroy Simon de Parcevaux|
