@@ -7,7 +7,7 @@
 | Login GitHub | Rôle(s) | Prénom Nom |
 |---|---|---|
 | @LOGIN_API | API | <nom prénom> |
-| @LOGIN_WORKER | Worker | <nom prénom> |
+| @kraken-obscure | Worker | Tourville Alexis |
 | @0AXE0 | Plateforme | BANANE FILALI Ahmed Amine |
 | @geoffroy-sdp | CI & Ops | geoffroy Simon de Parcevaux|
 

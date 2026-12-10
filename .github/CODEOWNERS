@@ -6,7 +6,7 @@
 /api/                    @LOGIN_API
 
 # Rôle 2 — Worker
-/worker/                 @LOGIN_WORKER
+/worker/                 @kraken-obscure
 
 # Rôle 3 — Plateforme
 /infra/                  @0AXE0
@@ -18,6 +18,6 @@
 /observability/          @geoffroy-sdp
 
 # Fichiers communs : toute l'équipe
-/docs/                   @LOGIN_API @LOGIN_WORKER @0AXE0 @geoffroy-sdp
-/tests/                  @LOGIN_API @LOGIN_WORKER @0AXE0 @geoffroy-sdp
-/RENDU.md                @LOGIN_API @LOGIN_WORKER @0AXE0 @geoffroy-sdp
+/docs/                   @LOGIN_API @kraken-obscure @0AXE0 @geoffroy-sdp
+/tests/                  @LOGIN_API @kraken-obscure @0AXE0 @geoffroy-sdp
+/RENDU.md                @LOGIN_API @kraken-obscure @0AXE0 @geoffroy-sdp
