@@ -14,10 +14,10 @@
 /stack.yml               @0AXE0_INFRA
 
 # Rôle 4 — CI & Ops
-/.github/workflows/      @geoffroy-sdp_OPS
-/observability/          @geoffroy-sdp_OPS
+/.github/workflows/      @geoffroy-sdp
+/observability/          @geoffroy-sdp
 
 # Fichiers communs : toute l'équipe
-/docs/                   @LOGIN_API @LOGIN_WORKER @0AXE0_INFRA @geoffroy-sdp_OPS
-/tests/                  @LOGIN_API @LOGIN_WORKER @0AXE0_INFRA @geoffroy-sdp_OPS
-/RENDU.md                @LOGIN_API @LOGIN_WORKER @0AXE0_INFRA @geoffroy-sdp_OPS
+/docs/                   @LOGIN_API @LOGIN_WORKER @0AXE0_INFRA @geoffroy-sdp
+/tests/                  @LOGIN_API @LOGIN_WORKER @0AXE0_INFRA @geoffroy-sdp
+/RENDU.md                @LOGIN_API @LOGIN_WORKER @0AXE0_INFRA @geoffroy-sdp
