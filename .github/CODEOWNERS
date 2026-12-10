@@ -9,9 +9,9 @@
 /worker/                 @LOGIN_WORKER
 
 # Rôle 3 — Plateforme
-/infra/                  @0AXE0_INFRA
-/compose.yml             @0AXE0_INFRA
-/stack.yml               @0AXE0_INFRA
+/infra/                  @0AXE0
+/compose.yml             @0AXE0
+/stack.yml               @0AXE0
 
 # Rôle 4 — CI & Ops
 /.github/workflows/      @geoffroy-sdp
