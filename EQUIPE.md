@@ -9,7 +9,7 @@
 | @LOGIN_API | API | <nom prénom> |
 | @LOGIN_WORKER | Worker | <nom prénom> |
 | @0AXE0_INFRA | Plateforme | BANANE FILALI Ahmed Amine |
-| @geoffroy-sdp_OPS | CI & Ops | geoffroy Simon de Parcevaux|
+| @geoffroy-sdp | CI & Ops | geoffroy Simon de Parcevaux|
 
 <!--
 Règles :
