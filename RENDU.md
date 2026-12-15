@@ -8,23 +8,53 @@
 
 ---
 
-## 1. Rôle API — @…
+## 1. Rôle API — @G0ldenPM
 
 **Q1.** Pourquoi `POST /upload` renvoie-t-il `202 Accepted` et pas `200 OK` ? Que doit faire le client ensuite ?
 
-> …
+> `202` signifie « demande acceptée, traitement pas encore fait ». L'API range le fichier et publie le job,
+> mais le comptage et le SHA-256 sont faits plus tard, en arrière-plan, par le worker. Renvoyer `200` ferait
+> croire que le rapport est déjà contrôlé. Grâce à ce découpage, l'API répond tout de suite, même au pic de
+> la date limite. Le client garde le `job_id` reçu et interroge `GET /status/<job_id>` jusqu'à obtenir
+> `DONE` (avec `lines`, `words`, `bytes`, `sha256`) ou `FAILED` (avec `error`).
 
 **Q2.** Dans quel ordre l'API écrit-elle dans S3, DynamoDB et SQS ? Que se passerait-il si on envoyait le message SQS **avant** d'écrire `PENDING` ?
 
-> …
+> Ordre : S3 `put_object` → DynamoDB `put_item` (`PENDING`) → SQS `send_message` → `202`. Quand le worker
+> reçoit un message, le fichier et l'item existent donc déjà. Avec le message SQS en premier, un worker
+> rapide pourrait écrire `DONE` avant que l'API écrive `PENDING` : le `put_item` de l'API écraserait `DONE`,
+> et le job resterait `PENDING` pour toujours. Si l'écriture DynamoDB échouait, il resterait en plus un
+> message sans item. En cas d'erreur AWS, l'API répond `503` et ne laisse pas d'orphelin (PR #30) :
+> le fichier est supprimé si l'item n'a pas été écrit, sinon l'item passe en `FAILED`.
 
 **Q3.** Comment l'API obtient-elle ses identifiants AWS en compose, puis en Swarm ? Pourquoi garder un « repli » sur les variables d'environnement ?
 
-> …
+> `read_secret()` lit d'abord le fichier `/run/secrets/<nom>`, puis se replie sur la variable d'environnement :
+> ```python
+> read_secret("aws_access_key_id", "AWS_ACCESS_KEY_ID")  # fichier du secret, sinon $AWS_ACCESS_KEY_ID
+> ```
+> En compose, il n'y a pas de secret : les variables `AWS_ACCESS_KEY_ID=test` viennent de l'ancre `x-aws-env`.
+> En Swarm, `stack.yml` monte les Docker secrets `aws_access_key_id` et `aws_secret_access_key` (créés par
+> `swarm-up.sh`) en fichiers dans `/run/secrets/`. Le repli permet d'utiliser la **même image** partout :
+> en compose et dans les tests `pytest`, sans Swarm, puisque les Docker secrets n'existent qu'en mode Swarm.
 
 **Q4.** Comparez `docker history` de votre image avant / après le multi-stage. Qu'est-ce qui a disparu de l'image finale, et pourquoi la taille ne baisse-t-elle pas autant qu'espéré ?
 
-> …
+> Somme des couches de `docker history` : **1 282 Mo avant → 181 Mo après**.
+>
+> | Couche | Avant (`python:3.12.16-trixie`) | Après (`-slim-trixie` multi-stage) |
+> |---|---|---|
+> | Debian + outils de build (gcc, make, git, en-têtes…) | 134 + 65 + 202 + 709 Mo | 88 + 5 Mo |
+> | Python | 93 Mo | 41 Mo |
+> | Dépendances | 79 Mo (`pip install`, avec cache et pip) | 48 Mo (`COPY /opt/venv`, venv sans pip) |
+>
+> Ce qui a disparu : la chaîne de compilation, `git` et le cache pip (21 Mo). `pip` n'est plus dans le
+> venv, mais celui de l'image de base reste (`python -m pip` → 25.0.1). L'utilisateur root existe toujours,
+> mais le conteneur ne tourne plus avec (`USER 10001`). Le multi-stage seul ne fait gagner qu'environ 30 Mo :
+> nos dépendances sont installées depuis des wheels déjà compilées (même `markupsafe` et son module C), il n'y a
+> rien à compiler dans le stage builder. Le vrai gain vient de la
+> base `slim`. Il reste environ 130 Mo de Debian et de Python, incompressibles avec cette base, plus boto3 et
+> botocore. Pour descendre plus bas, il faudrait une base distroless (bonus).
 
 ## 2. Rôle Worker — @…
 
