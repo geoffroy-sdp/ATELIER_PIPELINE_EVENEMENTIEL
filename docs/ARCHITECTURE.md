@@ -65,7 +65,13 @@ sequenceDiagram
 | `front` | api, prometheus, grafana (+ portainer en Swarm) | ce qui est exposé aux utilisateurs |
 | `back` | floci, init, api, worker, prometheus | données et traitements internes |
 
-> 📝 **À compléter par le rôle Plateforme** (PR relue par l'équipe) : pourquoi ce découpage ? Quel risque évite-t-il ?
+La séparation des réseaux `front` et `back` permet d'isoler les services exposés aux utilisateurs des services internes.
+
+Le réseau `front` permet d'accéder à l'API et aux outils de supervision. Le réseau `back` est réservé aux échanges internes avec Floci et le worker.
+
+L'API et Prometheus sont connectés aux deux réseaux afin d'assurer respectivement les opérations AWS et la collecte des métriques.
+
+Ce découpage réduit la surface d'attaque, limite les communications non nécessaires et réduit les risques de déplacement latéral en cas de compromission d'un service. En développement, le port de Floci reste accessible uniquement depuis localhost pour faciliter le débogage.
 
 ## Stockage
 
