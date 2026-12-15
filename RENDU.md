@@ -96,6 +96,21 @@
 
 > Démonstration faite par @geoffroy-sdp sur `main`, dans un Swarm à 1 nœud isolé (Docker-in-Docker). `/healthz` était interrogé toutes les 0,5 s.
 >
+> État de la stack avant la mise à jour (checkpoint 3) :
+>
+> ```text
+> $ docker stack services pipeline --format '{{.Name}} {{.Replicas}} {{.Image}}'
+> pipeline_api 2/2 localhost:5000/pipeline-api:1.0.0
+> pipeline_floci 1/1 floci/floci:2.6.0
+> pipeline_grafana 1/1 grafana/grafana:13.3.2
+> pipeline_init 0/1 (1/1 completed) amazon/aws-cli:2.43.1
+> pipeline_portainer 1/1 portainer/portainer-ce:2.45.4
+> pipeline_prometheus 1/1 prom/prometheus:v3.16.0
+> pipeline_worker 2/2 localhost:5000/pipeline-worker:1.0.0
+> ```
+>
+> `init` est à `0/1` car c'est une tâche ponctuelle : elle est terminée (`1/1 completed`).
+>
 > **Rolling update `1.0.0` → `1.1.0`**
 >
 > ```bash
@@ -119,15 +134,24 @@
 
 **E2.** Quelle modification du contrat (`docs/CONTRAT.md`) avez-vous dû négocier entre rôles ? Lien vers l'issue ou la PR.
 
-> …
+> Le comportement de `POST /upload` quand AWS est en panne ([#30](https://github.com/geoffroy-sdp/ATELIER_PIPELINE_EVENEMENTIEL/pull/30)). Le contrat v1 ne prévoyait que `202`, `400` et `413` : si SQS échouait, le client recevait un `500` en HTML et l'item restait `PENDING` pour toujours.
+> CI & Ops a signalé le problème [en relisant la PR](https://github.com/geoffroy-sdp/ATELIER_PIPELINE_EVENEMENTIEL/pull/30#issuecomment-7729106426) et proposé une solution, que l'API a ajoutée au code et au contrat : réponse `503 {"error"}`, et item passé en `FAILED` **par l'API** si l'envoi à SQS échoue. Avant, seul le worker pouvait écrire `FAILED`.
+> La Plateforme a validé, en proposant de préciser que le nettoyage est fait « au mieux » si Floci est indisponible.
 
 **E3.** Quelle review vous a fait trouver un vrai problème ? Lien vers le commentaire.
 
-> …
+> La review de `stack.yml` par CI & Ops : [#42](https://github.com/geoffroy-sdp/ATELIER_PIPELINE_EVENEMENTIEL/pull/42#pullrequestreview-6349234113).
+> La CI était verte, mais en déployant la PR dans un Swarm, l'API est restée à `0/2`. Sans Floci, `/healthz` répond `503` et Swarm arrête le conteneur ; Gunicorn sort avec le code 0, donc `restart_policy: on-failure` ne le relance jamais. Une panne de Floci de 60 s suffisait à couper l'API jusqu'à une relance à la main.
+> La Plateforme a corrigé avec `condition: any`, puis refait la panne : l'API et le worker sont revenus seuls à `2/2`.
+> Leçon : la CI teste Compose, pas Swarm. Il fallait déployer pour voir le problème.
 
 **E4.** Si vous deviez passer de 1 à 3 nœuds Swarm, que faudrait-il changer (registry, volumes, Floci…) ?
 
-> …
+> - **Swarm** : `swarm-up.sh` annonce `127.0.0.1`, que les autres nœuds ne peuvent pas joindre. Il faut une adresse IP privée, puis `docker swarm join` sur les deux autres, avec les ports 2377, 7946 et 4789 ouverts entre eux. Avec 3 managers, le cluster supporte la perte d'un nœud.
+> - **Registry** : la nôtre n'écoute que sur `127.0.0.1:5000` du premier nœud, les autres ne pourraient pas télécharger les images. Le plus simple est d'utiliser celles que la CI publie déjà sur GHCR.
+> - **Volumes** : un named volume est local à un nœud. Si Floci, Prometheus ou Grafana change de nœud, il repart avec un volume vide. Il faut les fixer avec `placement.constraints`, ou utiliser un stockage partagé.
+> - **Floci** : il reste à 1 replica, car plusieurs copies ne partageraient pas leurs données. C'est donc un point unique de panne : en vraie production, on le remplacerait par AWS (S3, SQS, DynamoDB).
+> - **Sans changement** : l'API et le worker ne gardent rien sur disque, Swarm peut les répartir sur les 3 nœuds. Les réseaux sont déjà en `overlay`, et Swarm distribue lui-même les secrets et les configs.
 
 ## 6. Post-mortem d'incident (séquence 4)
 
