@@ -73,7 +73,7 @@ services:
         order: start-first
         monitor: 30s
       restart_policy:
-        condition: on-failure
+        condition: any
         delay: 5s
 
   worker:
@@ -88,7 +88,7 @@ services:
     deploy:
       replicas: 2
       restart_policy:
-        condition: on-failure
+        condition: any
         delay: 5s
 
   prometheus:
