@@ -64,9 +64,11 @@
 > Dans un cluster Swarm, chaque nœud doit pouvoir récupérer les images nécessaires à l'exécution des services.
 > Notre script swarm-up.sh utilise une registry locale (localhost:5000) adaptée à notre Swarm à un seul nœud.
 
+```bash
 docker compose build api worker
 docker compose push api worker
 docker stack deploy --with-registry-auth -c stack.yml pipeline
+```
 
 **Q4.** Les Docker secrets n'existent qu'en mode Swarm. Où se trouve le secret dans le conteneur, et en quoi est-ce mieux qu'une variable d'environnement ?
 
@@ -74,7 +76,9 @@ docker stack deploy --with-registry-auth -c stack.yml pipeline
 > Contrairement aux variables d'environnement, leurs valeurs ne sont pas directement visibles dans docker inspect. Les secrets Swarm sont également chiffrés en transit et dans le journal Raft.
 > J'ai vérifié leur présence dans les quatre conteneurs API et worker après le déploiement.
 
+```bash
 docker exec $(docker ps -qf name=pipeline_api | head -1) ls -l /run/secrets
+```
 
 ## 4. Rôle CI & Ops — @…
 
