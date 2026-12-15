@@ -4,7 +4,7 @@
 > membre**. Réponses courtes et précises : 3 à 6 lignes, avec une commande ou un extrait de
 > code quand c'est utile. Le post-mortem est rédigé ensemble.
 
-**Équipe** : … · **Dépôt** : … · **Release** : `v1.0.0`
+**Équipe** : les_4_MOUSQUETONS · **Dépôt** : https://github.com/geoffroy-sdp/ATELIER_PIPELINE_EVENEMENTIEL · **Release** : `v1.0.0`
 
 ---
 
@@ -92,41 +92,96 @@
 
 > …
 
-## 4. Rôle CI & Ops — @…
+## 4. Rôle CI & Ops — @geoffroy-sdp
 
 **Q1.** Pourquoi scanner l'image **avant** de la pousser sur GHCR, et pas après ?
 
-> …
+> Une image poussée sur GHCR peut être téléchargée tout de suite. Si on scanne après, une image vulnérable a déjà été publiée.
+> Chez nous, `push` attend `e2e`, qui attend `scan` : une faille CRITICAL corrigeable arrête donc le pipeline avant la publication. `push` publie le tarball déjà scanné, sans le reconstruire : l'image publiée est exactement celle que Trivy a vérifiée.
+> Exemple réel : Trivy a bloqué l'image du worker à cause de CVE-2026-139281 (`linux-libc-dev`). Le passage à une image finale `slim` (#35) a réglé le problème.
 
 **Q2.** Pourquoi la protection de `main` exige-t-elle le job `ci-ok` plutôt que directement `e2e` ? (Indice : que vaut un job *sauté* pour GitHub ?)
 
-> …
+> Pour GitHub, un job obligatoire *sauté* compte comme réussi. Or `e2e` dépend de `lint`, `unit-tests` et `scan` : si l'un d'eux échoue, `e2e` est sauté, et une PR cassée pourrait être mergée.
+> `ci-ok` tourne toujours (`if: always()`) et échoue si un seul des jobs `lint`, `unit-tests`, `build`, `scan` ou `e2e` n'est pas `success` ; un job sauté le fait donc échouer.
+> Autre avantage : on peut ajouter un job au pipeline sans modifier la protection de `main`.
 
 **Q3.** Pourquoi Prometheus utilise-t-il `tasks.api` en Swarm et pas `api` ?
 
-> …
+> En Swarm, `api` renvoie une seule adresse IP virtuelle, qui répartit les requêtes entre les replicas. Prometheus lirait un replica au hasard à chaque scrape : les compteurs sembleraient monter et descendre, et `rate()` serait faux.
+> `tasks.api` renvoie l'adresse IP de chaque replica. Avec `dns_sd_configs`, Prometheus crée une cible par replica, avec son propre label `instance`.
 
 **Q4.** Collez une capture (ou la requête PromQL) du panel Grafana le plus utile pendant `./scripts/load.sh`, et expliquez ce qu'il montre.
 
-> …
+> Panel « Jobs traités par replica du worker » : `sum by (instance) (rate(jobs_processed_total[1m]))`
+>
+> ![Jobs traités par replica pendant load.sh](docs/images/grafana-replicas.png)
+>
+> Pendant `./scripts/load.sh 200 8`, les deux courbes montent ensemble à environ 1,8 job/s : SQS répartit bien les messages. Au total, un replica a traité 101 jobs et l'autre 100 (200 uploads, plus celui de `tests/e2e.sh`), avec 0 échec. Le p95 du temps de traitement était d'environ 67 ms.
+> Si une courbe restait à zéro, on verrait tout de suite qu'un replica ne travaille pas.
 
 ## 5. Questions d'équipe
 
 **E1.** Décrivez le rolling update de l'API (version affichée par `/healthz` avant/après) et le rollback sur l'image cassée : commandes, durée, y a-t-il eu une coupure ?
 
-> …
+> Démonstration faite par @geoffroy-sdp sur `main`, dans un Swarm à 1 nœud isolé (Docker-in-Docker). `/healthz` était interrogé toutes les 0,5 s.
+>
+> État de la stack avant la mise à jour (checkpoint 3) :
+>
+> ```text
+> $ docker stack services pipeline --format '{{.Name}} {{.Replicas}} {{.Image}}'
+> pipeline_api 2/2 localhost:5000/pipeline-api:1.0.0
+> pipeline_floci 1/1 floci/floci:2.6.0
+> pipeline_grafana 1/1 grafana/grafana:13.3.2
+> pipeline_init 0/1 (1/1 completed) amazon/aws-cli:2.43.1
+> pipeline_portainer 1/1 portainer/portainer-ce:2.45.4
+> pipeline_prometheus 1/1 prom/prometheus:v3.16.0
+> pipeline_worker 2/2 localhost:5000/pipeline-worker:1.0.0
+> ```
+>
+> `init` est à `0/1` car c'est une tâche ponctuelle : elle est terminée (`1/1 completed`).
+>
+> **Rolling update `1.0.0` → `1.1.0`**
+>
+> ```bash
+> TAG=1.1.0 docker compose build api && TAG=1.1.0 docker compose push api
+> docker service update --image localhost:5000/pipeline-api:1.1.0 pipeline_api
+> ```
+>
+> Durée : 66 s, état final `completed`. Réponses : 35 en `1.0.0` puis 89 en `1.1.0`, toutes en `200`. Les deux versions ont coexisté environ 17 s (de 11:03:30 à 11:03:47 UTC). **Aucune coupure** : avec `start-first`, un ancien replica n'est arrêté qu'une fois le nouveau `healthy`.
+>
+> **Rollback sur une image cassée** (`CMD ["false"]`)
+>
+> ```bash
+> printf 'FROM localhost:5000/pipeline-api:1.1.0\nCMD ["false"]\n' | docker build -t localhost:5000/pipeline-api:broken -
+> docker push localhost:5000/pipeline-api:broken
+> docker service update --image localhost:5000/pipeline-api:broken pipeline_api
+> docker service inspect pipeline_api --format '{{.UpdateStatus.State}} {{.Spec.TaskTemplate.ContainerSpec.Image}}'
+> # rollback_completed localhost:5000/pipeline-api:1.1.0
+> ```
+>
+> Durée : 37 s. La tâche cassée échoue (`task: non-zero exit (1)`) et Swarm revient seul à `1.1.0`. Réponses : 73 en `1.1.0`, toutes en `200`. **Aucune coupure** : l'image cassée n'a jamais reçu de requête.
 
 **E2.** Quelle modification du contrat (`docs/CONTRAT.md`) avez-vous dû négocier entre rôles ? Lien vers l'issue ou la PR.
 
-> …
+> Le comportement de `POST /upload` quand AWS est en panne ([#30](https://github.com/geoffroy-sdp/ATELIER_PIPELINE_EVENEMENTIEL/pull/30)). Le contrat v1 ne prévoyait que `202`, `400` et `413` : si SQS échouait, le client recevait un `500` en HTML et l'item restait `PENDING` pour toujours.
+> CI & Ops a signalé le problème [en relisant la PR](https://github.com/geoffroy-sdp/ATELIER_PIPELINE_EVENEMENTIEL/pull/30#issuecomment-7729106426) et proposé une solution, que l'API a ajoutée au code et au contrat : réponse `503 {"error"}`, et item passé en `FAILED` **par l'API** si l'envoi à SQS échoue. Avant, seul le worker pouvait écrire `FAILED`.
+> La Plateforme a validé, en proposant de préciser que le nettoyage est fait « au mieux » si Floci est indisponible.
 
 **E3.** Quelle review vous a fait trouver un vrai problème ? Lien vers le commentaire.
 
-> …
+> La review de `stack.yml` par CI & Ops : [#42](https://github.com/geoffroy-sdp/ATELIER_PIPELINE_EVENEMENTIEL/pull/42#pullrequestreview-6349234113).
+> La CI était verte, mais en déployant la PR dans un Swarm, l'API est restée à `0/2`. Sans Floci, `/healthz` répond `503` et Swarm arrête le conteneur ; Gunicorn sort avec le code 0, donc `restart_policy: on-failure` ne le relance jamais. Une panne de Floci de 60 s suffisait à couper l'API jusqu'à une relance à la main.
+> La Plateforme a corrigé avec `condition: any`, puis refait la panne : l'API et le worker sont revenus seuls à `2/2`.
+> Leçon : la CI teste Compose, pas Swarm. Il fallait déployer pour voir le problème.
 
 **E4.** Si vous deviez passer de 1 à 3 nœuds Swarm, que faudrait-il changer (registry, volumes, Floci…) ?
 
-> …
+> - **Swarm** : `swarm-up.sh` annonce `127.0.0.1`, que les autres nœuds ne peuvent pas joindre. Il faut une adresse IP privée, puis `docker swarm join` sur les deux autres, avec les ports 2377, 7946 et 4789 ouverts entre eux. Avec 3 managers, le cluster supporte la perte d'un nœud.
+> - **Registry** : la nôtre n'écoute que sur `127.0.0.1:5000` du premier nœud, les autres ne pourraient pas télécharger les images. Le plus simple est d'utiliser celles que la CI publie déjà sur GHCR.
+> - **Volumes** : un named volume est local à un nœud. Si Floci, Prometheus ou Grafana change de nœud, il repart avec un volume vide. Il faut les fixer avec `placement.constraints`, ou utiliser un stockage partagé.
+> - **Floci** : il reste à 1 replica, car plusieurs copies ne partageraient pas leurs données. C'est donc un point unique de panne : en vraie production, on le remplacerait par AWS (S3, SQS, DynamoDB).
+> - **Sans changement** : l'API et le worker ne gardent rien sur disque, Swarm peut les répartir sur les 3 nœuds. Les réseaux sont déjà en `overlay`, et Swarm distribue lui-même les secrets et les configs.
 
 ## 6. Post-mortem d'incident (séquence 4)
 
