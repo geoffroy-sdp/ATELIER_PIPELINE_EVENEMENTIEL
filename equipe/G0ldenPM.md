@@ -20,7 +20,7 @@ Détail de la #30 (4 commits, dont 3 issus des deux reviews) :
 - métriques `uploads_total`, `http_requests_total{route,code}`, `upload_bytes` ;
 - `POST /upload` (S3 → DynamoDB `PENDING` → SQS → `202`), `GET /status/<job_id>` (`404` si inconnu), `GET /healthz` (`503` si Floci injoignable), `413` au-delà de 10 Mio ;
 - `503` et nettoyage en cas d'erreur AWS pendant l'upload, avec la mise à jour de `docs/CONTRAT.md` ;
-- Dockerfile multi-stage slim, venv sans pip, `USER 10001`, `HEALTHCHECK`, `ARG APP_VERSION` : image de **1,75 Go à 181 Mo** ;
+- Dockerfile multi-stage slim, venv sans pip, `USER 10001`, `HEALTHCHECK`, `ARG APP_VERSION` : image de **1 282 Mo à 181 Mo** (somme des couches de `docker history`) ;
 - 12 tests unitaires (`pytest`, AWS simulé par moto).
 
 ## Les reviews que j'ai faites
