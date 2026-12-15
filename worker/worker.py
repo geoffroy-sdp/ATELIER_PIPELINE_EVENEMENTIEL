@@ -120,6 +120,16 @@ def _delete(sqs, queue_url, receipt):
         log.exception("Impossible de supprimer le message")
 
 
+def _retry(sqs, queue_url, receipt):
+    """Rend le message immédiatement lisible (la redrive policy l'enverra en DLQ), sans planter."""
+    try:
+        sqs.change_message_visibility(
+            QueueUrl=queue_url, ReceiptHandle=receipt, VisibilityTimeout=0
+        )
+    except Exception:  # noqa: BLE001
+        log.exception("Impossible de remettre la visibilité à 0")
+
+
 def handle(message, sqs, queue_url, s3, table):
     """Traite un message et décide de son sort : supprimé, FAILED, ou retenté (→ DLQ)."""
     receipt = message["ReceiptHandle"]
@@ -132,20 +142,28 @@ def handle(message, sqs, queue_url, s3, table):
     except PermanentError as e:
         log.exception("Échec permanent : %s", e)
         try:
-            _update(table, json.loads(body)["job_id"], {"status": "FAILED", "error": str(e)})
+            msg = json.loads(body)
+            _update(
+                table,
+                msg["job_id"],
+                {
+                    "status": "FAILED",
+                    "error": str(e),
+                    "filename": msg["key"].split("/")[-1],
+                    "processed_at": datetime.now(UTC).isoformat(),
+                },
+            )
         except Exception:  # noqa: BLE001
-            log.exception("Impossible d'écrire FAILED")
-        _delete(sqs, queue_url, receipt)
+            # FAILED non écrit : on ne supprime pas, le message sera retenté puis ira en DLQ
+            log.exception("Impossible d'écrire FAILED, retry")
+            _retry(sqs, queue_url, receipt)
+        else:
+            _delete(sqs, queue_url, receipt)
         JOBS_FAILED.inc()
 
     except Exception:  # noqa: BLE001
         log.exception("Échec de traitement, retry")
-        try:
-            sqs.change_message_visibility(
-                QueueUrl=queue_url, ReceiptHandle=receipt, VisibilityTimeout=0
-            )
-        except Exception:  # noqa: BLE001
-            log.exception("Impossible de remettre la visibilité à 0")
+        _retry(sqs, queue_url, receipt)
         JOBS_FAILED.inc()
 
     else:
