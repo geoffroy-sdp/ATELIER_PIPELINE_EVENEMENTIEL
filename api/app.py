@@ -23,7 +23,10 @@ TABLE_NAME = os.environ.get("TABLE_NAME", "results")
 SECRETS_DIR = os.environ.get("SECRETS_DIR", "/run/secrets")
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 Mo max par fichier
+MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 Mio max par fichier (contrat)
+# MAX_CONTENT_LENGTH porte sur toute la requête multipart (délimiteurs, en-têtes) : on garde une
+# marge pour qu'un fichier de 10 Mio pile passe, la limite exacte est vérifiée dans upload().
+app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_BYTES + 64 * 1024
 
 # --- Métriques Prometheus -----------------------------------------------------
 UPLOADS = Counter("uploads_total", "Nombre de fichiers déposés avec succès")
@@ -31,7 +34,7 @@ HTTP_REQUESTS = Counter("http_requests_total", "Requêtes HTTP reçues", ["route
 UPLOAD_BYTES = Histogram(
     "upload_bytes",
     "Taille des fichiers déposés (octets)",
-    buckets=(100, 1_000, 10_000, 100_000, 1_000_000, 5_000_000, 10_000_000),
+    buckets=(100, 1_000, 10_000, 100_000, 1_000_000, 5_000_000, MAX_FILE_BYTES),
 )
 
 
@@ -90,6 +93,8 @@ def upload():
     if file is None or not file.filename:
         return jsonify(error="champ multipart 'file' manquant"), 400
     data = file.read()
+    if len(data) > MAX_FILE_BYTES:
+        return too_large(None)
     job_id = str(uuid.uuid4())
     filename = secure_filename(file.filename) or "fichier"
     key = f"{job_id}/{filename}"

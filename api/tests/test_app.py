@@ -42,6 +42,23 @@ def test_healthz_ok(client):
     assert resp.get_json()["status"] == "ok"
 
 
+def test_healthz_503_when_bucket_missing(client, monkeypatch):
+    monkeypatch.setattr(api, "BUCKET_NAME", "n-existe-pas")
+    resp = client.get("/healthz")
+    assert resp.status_code == 503
+    assert resp.get_json()["status"] == "error"
+
+
+def test_upload_exactly_max_size_is_accepted(client):
+    assert upload(client, content=b"x" * api.MAX_FILE_BYTES).status_code == 202
+
+
+def test_upload_too_large_is_413(client):
+    resp = upload(client, content=b"x" * (api.MAX_FILE_BYTES + 1))
+    assert resp.status_code == 413
+    assert "error" in resp.get_json()
+
+
 def test_upload_returns_202_and_job_id(client):
     resp = upload(client)
     assert resp.status_code == 202
