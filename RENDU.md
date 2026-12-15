@@ -44,23 +44,37 @@
 
 > …
 
-## 3. Rôle Plateforme — @…
+## 3. Rôle Plateforme — @0AXE0
 
 **Q1.** Pourquoi le worker n'est-il **pas** sur le réseau `front` ? Quel risque concret cela évite-t-il ?
 
-> …
+> Le worker effectue uniquement des traitements internes et communique avec Floci via le réseau back. Il n'a pas besoin d'être accessible depuis le réseau front.
+> Cette séparation réduit la surface d'attaque et limite les déplacements latéraux : si Grafana est compromis, il ne peut pas accéder directement au worker ni à Floci.
+> L'API et Prometheus sont connectés aux deux réseaux pour effectuer les opérations AWS et collecter les métriques.
 
 **Q2.** Named volume ou bind mount : lequel avez-vous utilisé pour quoi, et pourquoi ?
 
-> …
+> J'ai utilisé les named volumes floci-data, prometheus-data et grafana-data pour conserver les données AWS, les métriques et les données de Grafana après la recréation des conteneurs. En Swarm, portainer-data conserve également les données de Portainer.
+> En Compose, les bind mounts en lecture seule (:ro) permettent de monter les fichiers de configuration et le script d'initialisation directement depuis le dépôt.
+> En Swarm, ces fichiers sont distribués avec les Docker configs, afin de ne pas dépendre des chemins locaux des nœuds.
 
 **Q3.** Pourquoi `docker stack deploy` a-t-il besoin d'une registry, alors que `docker compose` non ?
 
-> …
+> docker compose peut construire les images localement grâce à la directive build:. En revanche, docker stack deploy ignore cette directive et utilise des images déjà construites.
+> Dans un cluster Swarm, chaque nœud doit pouvoir récupérer les images nécessaires à l'exécution des services.
+> Notre script swarm-up.sh utilise une registry locale (localhost:5000) adaptée à notre Swarm à un seul nœud.
+
+docker compose build api worker
+docker compose push api worker
+docker stack deploy --with-registry-auth -c stack.yml pipeline
 
 **Q4.** Les Docker secrets n'existent qu'en mode Swarm. Où se trouve le secret dans le conteneur, et en quoi est-ce mieux qu'une variable d'environnement ?
 
-> …
+> Les secrets sont montés en lecture seule dans /run/secrets/. Notre stack utilise aws_access_key_id et aws_secret_access_key, accessibles uniquement aux services autorisés : init, API et worker.
+> Contrairement aux variables d'environnement, leurs valeurs ne sont pas directement visibles dans docker inspect. Les secrets Swarm sont également chiffrés en transit et dans le journal Raft.
+> J'ai vérifié leur présence dans les quatre conteneurs API et worker après le déploiement.
+
+docker exec $(docker ps -qf name=pipeline_api | head -1) ls -l /run/secrets
 
 ## 4. Rôle CI & Ops — @…
 
