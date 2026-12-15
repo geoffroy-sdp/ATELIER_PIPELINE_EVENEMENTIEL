@@ -37,26 +37,30 @@
 | Attribut | Type | Écrit par | Remarque |
 |---|---|---|---|
 | `job_id` | S | API | clé de partition |
-| `status` | S | API puis worker | valeurs possibles : `PENDING` (API), `DONE` ou `FAILED` (worker) |
+| `status` | S | API puis worker | valeurs possibles : `PENDING` (API), `DONE` ou `FAILED` (worker), `FAILED` (API, si la publication SQS échoue) |
 | `filename` | S | API puis worker | nom du fichier (dernier segment de la clé S3) |
 | `submitted_at` | S | API | ISO 8601 UTC |
-| `processed_at` | S | worker | ISO 8601 UTC, présent si `DONE` ou `FAILED` |
+| `processed_at` | S | worker (ou API si `FAILED` à l'upload) | ISO 8601 UTC, présent si `DONE` ou `FAILED` |
 | `lines` | N | worker | si `DONE` : nombre de lignes (`str.splitlines`) |
 | `words` | N | worker | si `DONE` : nombre de mots (`str.split`) |
 | `bytes` | N | worker | si `DONE` : taille en octets |
 | `sha256` | S | worker | si `DONE` : empreinte hexadécimale |
-| `error` | S | worker | si `FAILED` : raison (ex. « fichier introuvable ») |
+| `error` | S | worker (ou API) | si `FAILED` : raison (ex. « fichier introuvable », « publication SQS impossible ») |
 
 ## API HTTP (port 8000)
 
 | Route | Requête | Réponses |
 |---|---|---|
-| `POST /upload` | multipart, champ `file` (10 Mo max) | `202 {"job_id"}` · `400` champ `file` manquant · `413` trop gros |
+| `POST /upload` | multipart, champ `file` (10 Mo max) | `202 {"job_id"}` · `400` champ `file` manquant · `413` trop gros · `503 {"error"}` erreur S3/DynamoDB/SQS |
 | `GET /status/<job_id>` | — | `200` item DynamoDB (nombres en entiers) · `404 {"error"}` inconnu |
 | `GET /healthz` | — | `200 {"status": "ok", "version"}` si Floci joignable · `503 {"status": "error"}` sinon |
 | `GET /metrics` | — | `200` format texte Prometheus |
 
 Ordre de `/upload` : S3 `put_object` → item `PENDING` dans DynamoDB → message SQS → `202`.
+
+Erreur AWS pendant `/upload` : réponse `503 {"error"}`, jamais d'orphelin.
+- échec S3 ou DynamoDB : l'item n'existe pas, le fichier éventuellement déposé est supprimé ;
+- échec SQS : l'item passe en `FAILED` avec `error` (le worker ne le verra jamais), le fichier est gardé pour examen, et la réponse contient aussi le `job_id`.
 
 ## Gestion des erreurs du worker
 

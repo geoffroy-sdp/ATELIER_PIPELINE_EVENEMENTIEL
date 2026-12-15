@@ -42,6 +42,23 @@ def test_healthz_ok(client):
     assert resp.get_json()["status"] == "ok"
 
 
+def test_healthz_503_when_bucket_missing(client, monkeypatch):
+    monkeypatch.setattr(api, "BUCKET_NAME", "n-existe-pas")
+    resp = client.get("/healthz")
+    assert resp.status_code == 503
+    assert resp.get_json()["status"] == "error"
+
+
+def test_upload_exactly_max_size_is_accepted(client):
+    assert upload(client, content=b"x" * api.MAX_FILE_BYTES).status_code == 202
+
+
+def test_upload_too_large_is_413(client):
+    resp = upload(client, content=b"x" * (api.MAX_FILE_BYTES + 1))
+    assert resp.status_code == 413
+    assert "error" in resp.get_json()
+
+
 def test_upload_returns_202_and_job_id(client):
     resp = upload(client)
     assert resp.status_code == 202
@@ -65,6 +82,28 @@ def test_upload_writes_s3_dynamodb_and_sqs(client):
     assert msg["bucket"] == "uploads"
     assert msg["key"] == f"{job_id}/hello.txt"
     assert "submitted_at" in msg
+
+
+def test_upload_queue_missing_is_503_and_item_failed(client):
+    sqs = boto3.client("sqs")
+    sqs.delete_queue(QueueUrl=sqs.get_queue_url(QueueName="jobs")["QueueUrl"])
+    resp = upload(client)
+    assert resp.status_code == 503
+    body = resp.get_json()
+    assert "error" in body
+    # l'item ne reste pas PENDING : le client peut suivre son dépôt raté
+    item = client.get(f"/status/{body['job_id']}").get_json()
+    assert item["status"] == "FAILED"
+    assert item["error"]
+
+
+def test_upload_table_missing_is_503_without_orphan_file(client):
+    boto3.client("dynamodb").delete_table(TableName="results")
+    resp = upload(client)
+    assert resp.status_code == 503
+    assert "job_id" not in resp.get_json()
+    # le fichier déposé avant l'échec DynamoDB a été supprimé
+    assert boto3.client("s3").list_objects_v2(Bucket="uploads").get("KeyCount", 0) == 0
 
 
 def test_status_pending_then_404(client):
