@@ -72,6 +72,7 @@ Le réseau `front` permet d'accéder à l'API et aux outils de supervision. Le r
 L'API et Prometheus sont connectés aux deux réseaux afin d'assurer respectivement les opérations AWS et la collecte des métriques.
 
 Ce découpage réduit la surface d'attaque, limite les communications non nécessaires et réduit les risques de déplacement latéral en cas de compromission d'un service. En développement, le port de Floci reste accessible uniquement depuis localhost pour faciliter le débogage.
+
 ## Stockage
 
 | Volume | Type | Contenu |
