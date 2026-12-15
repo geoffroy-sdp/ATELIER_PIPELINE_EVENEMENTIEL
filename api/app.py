@@ -87,6 +87,36 @@ def healthz():
     return jsonify(status="ok", version=APP_VERSION)
 
 
+def upload_failed(table, job_id, key, item_written, exc):
+    """Nettoie après une erreur AWS dans /upload et répond 503.
+
+    - Item déjà écrit (c'est l'envoi SQS qui a échoué) : l'item passe en FAILED pour ne pas rester
+      PENDING pour toujours ; le fichier est gardé pour examen.
+    - Item pas écrit : le fichier éventuellement déposé dans S3 est supprimé (pas d'orphelin).
+    Le nettoyage est « au mieux » : si Floci est complètement tombé, il échoue aussi, sans masquer le 503.
+    """
+    try:
+        if item_written:
+            table.update_item(
+                Key={"job_id": job_id},
+                UpdateExpression="SET #s = :s, #e = :e, processed_at = :t",
+                ExpressionAttributeNames={"#s": "status", "#e": "error"},
+                ExpressionAttributeValues={
+                    ":s": "FAILED",
+                    ":e": f"publication SQS impossible : {type(exc).__name__}",
+                    ":t": datetime.now(UTC).isoformat(),
+                },
+            )
+        else:
+            aws("s3").delete_object(Bucket=BUCKET_NAME, Key=key)
+    except (BotoCoreError, ClientError) as cleanup_exc:
+        app.logger.error("upload %s : nettoyage impossible : %s", job_id, cleanup_exc)
+    body = {"error": "stockage indisponible, réessayez plus tard"}
+    if item_written:
+        body["job_id"] = job_id
+    return jsonify(body), 503
+
+
 @app.post("/upload")
 def upload():
     file = request.files.get("file")
@@ -102,14 +132,19 @@ def upload():
 
     # Ordre imposé par le contrat : le fichier existe avant l'item, l'item avant le message,
     # donc le worker ne reçoit jamais un job dont le fichier ou l'item manque.
-    aws("s3").put_object(Bucket=BUCKET_NAME, Key=key, Body=data)
-    aws("dynamodb", "resource").Table(TABLE_NAME).put_item(
-        Item={"job_id": job_id, "status": "PENDING", "filename": filename, "submitted_at": now}
-    )
-    sqs = aws("sqs")
-    queue_url = sqs.get_queue_url(QueueName=QUEUE_NAME)["QueueUrl"]
-    message = {"job_id": job_id, "bucket": BUCKET_NAME, "key": key, "submitted_at": now}
-    sqs.send_message(QueueUrl=queue_url, MessageBody=json.dumps(message))
+    table = aws("dynamodb", "resource").Table(TABLE_NAME)
+    item_written = False
+    try:
+        aws("s3").put_object(Bucket=BUCKET_NAME, Key=key, Body=data)
+        table.put_item(Item={"job_id": job_id, "status": "PENDING", "filename": filename, "submitted_at": now})
+        item_written = True
+        sqs = aws("sqs")
+        queue_url = sqs.get_queue_url(QueueName=QUEUE_NAME)["QueueUrl"]
+        message = {"job_id": job_id, "bucket": BUCKET_NAME, "key": key, "submitted_at": now}
+        sqs.send_message(QueueUrl=queue_url, MessageBody=json.dumps(message))
+    except (BotoCoreError, ClientError) as exc:
+        app.logger.error("upload %s : échec AWS : %s", job_id, exc)
+        return upload_failed(table, job_id, key, item_written, exc)
 
     UPLOADS.inc()
     UPLOAD_BYTES.observe(len(data))

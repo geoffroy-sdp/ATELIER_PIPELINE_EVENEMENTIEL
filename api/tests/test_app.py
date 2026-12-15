@@ -84,6 +84,28 @@ def test_upload_writes_s3_dynamodb_and_sqs(client):
     assert "submitted_at" in msg
 
 
+def test_upload_queue_missing_is_503_and_item_failed(client):
+    sqs = boto3.client("sqs")
+    sqs.delete_queue(QueueUrl=sqs.get_queue_url(QueueName="jobs")["QueueUrl"])
+    resp = upload(client)
+    assert resp.status_code == 503
+    body = resp.get_json()
+    assert "error" in body
+    # l'item ne reste pas PENDING : le client peut suivre son dépôt raté
+    item = client.get(f"/status/{body['job_id']}").get_json()
+    assert item["status"] == "FAILED"
+    assert item["error"]
+
+
+def test_upload_table_missing_is_503_without_orphan_file(client):
+    boto3.client("dynamodb").delete_table(TableName="results")
+    resp = upload(client)
+    assert resp.status_code == 503
+    assert "job_id" not in resp.get_json()
+    # le fichier déposé avant l'échec DynamoDB a été supprimé
+    assert boto3.client("s3").list_objects_v2(Bucket="uploads").get("KeyCount", 0) == 0
+
+
 def test_status_pending_then_404(client):
     job_id = upload(client).get_json()["job_id"]
     resp = client.get(f"/status/{job_id}")
