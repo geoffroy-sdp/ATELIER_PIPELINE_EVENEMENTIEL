@@ -23,11 +23,10 @@ x-hardening: &hardening
     - no-new-privileges:true
 
 services:
-  
   floci:
     image: floci/floci:2.6.0
     environment:
-      FLOCI_HOSTNAME: floci
+      FLOCI_HOSTNAME: floci  # sinon les QueueUrl SQS pointent vers localhost
       FLOCI_STORAGE_MODE: persistent
       FLOCI_STORAGE_PERSISTENT_PATH: /app/data
     ports:
