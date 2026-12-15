@@ -46,11 +46,13 @@
 > |---|---|---|
 > | Debian + outils de build (gcc, make, git, en-têtes…) | 134 + 65 + 202 + 709 Mo | 88 + 5 Mo |
 > | Python | 93 Mo | 41 Mo |
-> | Dépendances | 79 Mo (`pip install`, avec cache et pip) | 48 Mo (`COPY /opt/venv`, sans pip) |
+> | Dépendances | 79 Mo (`pip install`, avec cache et pip) | 48 Mo (`COPY /opt/venv`, venv sans pip) |
 >
-> Ce qui a disparu : la chaîne de compilation, `git`, le cache pip (21 Mo), `pip` lui-même, et l'utilisateur
-> root (on tourne maintenant en `10001`). Le multi-stage seul ne fait gagner qu'environ 30 Mo : nos
-> dépendances sont du pur Python, il n'y a rien à compiler dans le stage builder. Le vrai gain vient de la
+> Ce qui a disparu : la chaîne de compilation, `git` et le cache pip (21 Mo). `pip` n'est plus dans le
+> venv, mais celui de l'image de base reste (`python -m pip` → 25.0.1). L'utilisateur root existe toujours,
+> mais le conteneur ne tourne plus avec (`USER 10001`). Le multi-stage seul ne fait gagner qu'environ 30 Mo :
+> nos dépendances sont installées depuis des wheels déjà compilées (même `markupsafe` et son module C), il n'y a
+> rien à compiler dans le stage builder. Le vrai gain vient de la
 > base `slim`. Il reste environ 130 Mo de Debian et de Python, incompressibles avec cette base, plus boto3 et
 > botocore. Pour descendre plus bas, il faudrait une base distroless (bonus).
 
